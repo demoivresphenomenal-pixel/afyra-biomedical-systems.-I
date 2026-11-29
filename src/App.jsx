@@ -94,7 +94,7 @@ function App() {
       <section className="section portfolio" id="portfolio">
         <div className="section-kicker">02 — DEVELOPMENT PORTFOLIO</div>
         <div className="section-heading"><div><h2>From early concepts<br/>to <em>testable systems.</em></h2></div><p>Our portfolio is organised by development maturity. Each project advances through defined technical gates — not marketing milestones.</p></div>
-        <label className="project-search">Search projects<input type="search" placeholder="Search by project, type or keyword…" value={projectSearch} onChange={e=>setProjectSearch(e.target.value)} aria-label="Search projects"/></label><div className="portfolio-grid">{filteredProjects.map(p=><ProjectCard key={p.id} project={p} onOpen={setSelectedProject}/>)}</div>{filteredProjects.length===0&&<p className="empty-state">No matching projects. Try another search term.</p>
+        <label className="project-search">Search projects<input type="search" placeholder="Search by project, type or keyword…" value={projectSearch} onChange={e=>setProjectSearch(e.target.value)} aria-label="Search projects"/></label><div className="portfolio-grid">{filteredProjects.map(p=><ProjectCard key={p.id} project={p} onOpen={setSelectedProject}/>)}</div>{filteredProjects.length===0&&<p className="empty-state">No matching projects. Try another search term.</p>}
         <p className="portfolio-footnote">Development labels describe internal project maturity, not clinical validation, regulatory approval or readiness for patient use.</p>
       </section>
 
