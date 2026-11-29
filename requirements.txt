@@ -1,0 +1,2 @@
+# Python serverless API dependencies
+# The health endpoint uses only the Python standard library.
