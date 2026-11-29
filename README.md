@@ -1,29 +1,41 @@
-# AFYRA Biomedical Systems — Website
+# AFYRA Biomedical Systems
 
-A responsive, static website for the AFYRA Biomedical Systems development initiative.
+Responsive React website for the AFYRA biomedical engineering and research initiative.
 
 ## Stack
-- HTML5
-- CSS3
-- Vanilla JavaScript
-- SVG brand mark
+- React 18 + Vite
+- Custom responsive CSS
+- Python serverless health endpoint for Vercel
+- Vercel deployment configuration
 
-## Run locally
-Open `index.html` in a browser. No build step or package installation is required.
+## Local development
+```bash
+npm install
+npm run dev
+```
+
+## Build and checks
+```bash
+npm run build
+npm run preview
+```
 
 ## Deploy to Vercel
-1. Sign in to Vercel with the GitHub account that owns this repository.
-2. Select **Add New → Project** and import this repository.
-3. Keep the framework preset as **Other**.
-4. Leave the build command and output directory empty/default; the site is served from the repository root.
-5. Deploy.
+1. Import this GitHub repository into Vercel.
+2. Framework preset: **Vite** (usually detected automatically).
+3. Build command: `npm run build`.
+4. Output directory: `dist`.
+5. Deploy from the `main` branch.
 
-## Before public launch
-- Confirm the legal company/initiative name and brand clearance.
-- Replace or add verified contact details and official social links.
-- Review every project description and maturity label for accuracy.
-- Add privacy/cookie notices if analytics, tracking or data collection are introduced.
-- Test on mobile, keyboard navigation and current browsers.
+The Python health endpoint is deployed as a Vercel Function at `/api/health`. Vercel's Python runtime handles the function; no separate Python server is required.
 
-## Important scope statement
+## Production launch checklist
+- Confirm legal company/initiative name, domain and trademark clearance.
+- Replace contact placeholder content only after official channels are established.
+- Configure a verified email delivery provider before enabling a public contact form.
+- Add a privacy notice before collecting personal information or enabling analytics.
+- Test mobile layout, keyboard navigation, form behaviour and supported browsers.
+- Review all project descriptions and maturity labels with the engineering team.
+
+## Responsible claims
 Project descriptions communicate research and development status only. They do not imply clinical validation, regulatory approval, certification or readiness for patient use.
