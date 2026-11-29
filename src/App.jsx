@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const projects = [
   { id:"01", type:"HARDWARE", status:"Bench prototype development", active:true, name:"QBL-Node", subtitle:"Quantitative blood-loss measurement system", description:"A developing measurement platform exploring practical ways to quantify blood loss. Current work is focused on bench-level engineering and verification.", art:"blood", tag:"QUANTITATIVE MEASUREMENT" },
@@ -52,9 +52,14 @@ function ProjectCard({project}) {
 function App() {
   const [apiStatus,setApiStatus] = useState("checking");
   // Health check is informational; failure does not block the public website.
-  useState(() => {
-    fetch("/api/health").then(r=>r.ok ? r.json() : Promise.reject()).then(()=>setApiStatus("online")).catch(()=>setApiStatus("unavailable"));
-  });
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/health")
+      .then(response => response.ok ? response.json() : Promise.reject(new Error("Health check failed")))
+      .then(() => { if (mounted) setApiStatus("online"); })
+      .catch(() => { if (mounted) setApiStatus("unavailable"); });
+    return () => { mounted = false; };
+  }, []);
   return <>
     <Header />
     <main>
