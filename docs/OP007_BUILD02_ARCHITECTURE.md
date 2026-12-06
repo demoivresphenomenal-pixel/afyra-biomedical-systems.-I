@@ -35,14 +35,14 @@ Every event-scoped mutation uses the following transaction contract:
 2. The client supplies a UUID client_operation_id, event_id, entity_type, base_version and canonical JSON payload.
 3. The API starts a database transaction and sets transaction-local app.user_id and app.facility_id.
 4. Call begin_event_operation(...). The function inserts the globally unique operation receipt, locks the event row FOR UPDATE, checks that the event is open and that events.version equals base_version, then increments version exactly once.
-5. Only an outcome of accepted permits the entity write. Insert/update the relevant measurement, observation, workflow, readiness or alert row and insert its audit event in the SAME transaction.
+5. Only an outcome of accepted permits the entity write. Insert/update the relevant measurement, observation, workflow, readiness or alert row and insert its audit event in the SAME transaction, with request_id equal to client_operation_id::text.
 6. Call complete_event_operation(receipt_id, entity_id, response) before COMMIT.
 7. A deferred constraint trigger rejects a transaction that attempts to commit a receipt still in processing state. Any failed mutation/audit/completion step must roll back the version increment and all writes.
 8. If the client retries the same client_operation_id with the same user, facility, event, entity type and payload hash, the server returns the prior receipt/result without applying the mutation again. Reusing the UUID with a different payload or context returns idempotency_key_reuse and is rejected.
 9. If base_version is stale, the function returns conflict and current_version; the attempted write is not applied. The client must preserve the proposed change for review and submit a new operation UUID only after resolving the conflict. Never silently last-write-wins for observations or measurements.
 10. The version guard rejects direct event updates unless the transaction has passed through the version-check function. Event creation is a separate transaction with unique facility/event code and an initial audit entry.
 
-The global unique client_operation_id spans all mutation entity types. Each child table also has a unique client_operation_id as a second duplicate barrier. The receipt payload is retained for deterministic duplicate comparison and operational troubleshooting; do not put patient identifiers or sensitive data in it while the system is synthetic-only.
+The global unique client_operation_id spans all mutation entity types. The database deferred audit constraint requires an audit_events row with matching facility_id, event_id and request_id before an applied receipt can commit. Each child table also has a unique client_operation_id as a second duplicate barrier. The receipt payload is retained for deterministic duplicate comparison and operational troubleshooting; do not put patient identifiers or sensitive data in it while the system is synthetic-only.
 
 ## Membership lifecycle
 - Membership rows are historical grants, not a single mutable user/facility/role slot.
