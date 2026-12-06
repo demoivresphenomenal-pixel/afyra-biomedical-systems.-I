@@ -11,6 +11,27 @@ const fmt = value => value ? new Date(value).toLocaleString([], { dateStyle: 'me
 const uid = () => (globalThis.crypto?.randomUUID?.() || 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2));
 const selected = () => appState.events.find(event => event.id === appState.selectedId) || null;
 const totalLoss = event => event.measurements.reduce((sum, item) => sum + Number(item.value || 0), 0);
+
+// Build 02 alert evaluation is deliberately restricted to synthetic records.
+// These are configurable research rules, not a clinically validated protocol implementation.
+function evaluateSyntheticAlerts(event) {
+  const loss = totalLoss(event);
+  const latest = parameter => event.observations
+    .filter(item => item.parameter === parameter && Number.isFinite(Number(item.value)))
+    .sort((a, b) => new Date(b.measuredAt) - new Date(a.measuredAt))[0] || null;
+  const pulse = latest('Pulse rate');
+  const systolic = latest('Systolic blood pressure');
+  const diastolic = latest('Diastolic blood pressure');
+  const abnormal = [];
+  if (pulse && Number(pulse.value) > 100) abnormal.push('Pulse rate >100 bpm');
+  if (systolic && Number(systolic.value) < 100) abnormal.push('Systolic BP <100 mmHg');
+  if (diastolic && Number(diastolic.value) < 60) abnormal.push('Diastolic BP <60 mmHg');
+  if (pulse && systolic && Number(systolic.value) > 0 && Number(pulse.value) / Number(systolic.value) > 1) abnormal.push('Shock index >1 (pulse ÷ systolic BP)');
+  const rules = [];
+  if (loss >= 500) rules.push({ code: 'PPH-LOSS-500', title: 'Synthetic trigger: blood-loss threshold', reason: 'Recorded cumulative blood loss is at least 500 mL.' });
+  if (loss >= 300 && abnormal.length) rules.push({ code: 'PPH-LOSS-300-HAEMO', title: 'Synthetic trigger: blood loss plus observation', reason: 'Recorded cumulative blood loss is at least 300 mL and at least one configured haemodynamic observation is outside the reference trigger.' });
+  return { loss, abnormal, rules, latest: { pulse, systolic, diastolic } };
+}
 const addAudit = (event, action, detail) => event.audit.unshift({ id: uid(), action, detail, at: new Date().toISOString() });
 
 function persist() {
@@ -131,7 +152,7 @@ function renderRecord() {
     $('#emptyCreateBtn')?.addEventListener('click', openEventDialog);
     return;
   }
-  const tabs = [['overview','Overview'],['measurements','Blood-loss log'],['observations','Observations'],['workflow','Workflow log'],['readiness','Readiness'],['audit','Audit trail']];
+  const tabs = [['overview','Overview'],['measurements','Blood-loss log'],['observations','Observations'],['alerts','Alerts · simulation'],['workflow','Workflow log'],['readiness','Readiness'],['audit','Audit trail']];
   root.innerHTML = `
     <div class="record-head">
       <div><div class="record-eyebrow">SIMULATED EVENT / ${escapeHtml(event.code)}</div><h2>${escapeHtml(event.code)}</h2><div class="record-meta"><span>Facility: ${escapeHtml(event.facilityCode)}</span><span>Ward: ${escapeHtml(event.wardCode)}</span><span>Started: ${escapeHtml(fmt(event.startedAt))}</span></div></div>
@@ -187,6 +208,18 @@ function tabContent(event) {
       <div class="form-end"><span>Values are displayed as entered.</span><button class="primary-btn" type="submit">＋ Add observation</button></div>
     </form>
     <div class="table-wrap"><table><thead><tr><th>Parameter</th><th>Value</th><th>Measurement time</th><th>Entered at</th><th></th></tr></thead><tbody>${event.observations.length ? event.observations.map(o => `<tr><td>${escapeHtml(o.parameter)}</td><td><strong>${escapeHtml(o.value)} ${escapeHtml(o.unit)}</strong></td><td>${escapeHtml(fmt(o.measuredAt))}</td><td>${escapeHtml(fmt(o.enteredAt))}</td><td><button class="row-remove" data-remove-observation="${escapeHtml(o.id)}" aria-label="Remove observation">×</button></td></tr>`).join('') : '<tr><td colspan="5" class="empty-cell">No observations recorded.</td></tr>'}</tbody></table></div>`;
+  if (appState.activeTab === 'alerts') {
+    const result = evaluateSyntheticAlerts(event);
+    return `
+      <div class="tab-intro"><div><span class="eyebrow">RULE ENGINE / SYNTHETIC TEST MODE</span><h3>Clinical alert simulation</h3><p>Rules are evaluated against this event's synthetic measurements and manually entered observations only.</p></div><span class="pill">SIMULATION ONLY</span></div>
+      <div class="prototype-notice"><span class="notice-icon">!</span><p><strong>Not for clinical use.</strong> These provisional trigger rules are not a validated clinical decision-support device. No patient-care use, diagnosis, treatment recommendation or escalation instruction is provided. Live alerts remain disabled pending formal clinical approval, regulatory assessment and governed release.</p></div>
+      <div class="summary-grid"><article class="summary-card"><span>CUMULATIVE RECORDED LOSS</span><strong>${result.loss.toLocaleString()} <small>mL</small></strong><p>Arithmetic sum of entered synthetic values.</p></article><article class="summary-card"><span>OBSERVATION TRIGGERS</span><strong>${result.abnormal.length}</strong><p>Configured comparisons met by latest entered values.</p></article></div>
+      <section class="content-card"><div class="card-heading"><div><span class="eyebrow">EVALUATION OUTPUT</span><h3>${result.rules.length ? 'Synthetic rule trigger(s)' : 'No configured trigger met'}</h3></div><span class="pill">${result.rules.length} trigger(s)</span></div>
+      ${result.rules.length ? result.rules.map(rule => `<div class="activity-row"><span class="activity-dot"></span><div><strong>${escapeHtml(rule.title)}</strong><p>${escapeHtml(rule.reason)}</p><small>Rule ID: ${escapeHtml(rule.code)}</small></div></div>`).join('') : '<p class="muted">No rule condition is met by the currently entered synthetic data. This does not indicate clinical safety or absence of risk.</p>'}
+      </section>
+      <section class="content-card"><div class="card-heading"><div><span class="eyebrow">OBSERVATION COMPARISON</span><h3>Latest available entries</h3></div></div><dl class="detail-list"><div><dt>Pulse rate</dt><dd>${result.latest.pulse ? escapeHtml(result.latest.pulse.value + ' ' + result.latest.pulse.unit) : 'Not entered'}</dd></div><div><dt>Systolic BP</dt><dd>${result.latest.systolic ? escapeHtml(result.latest.systolic.value + ' ' + result.latest.systolic.unit) : 'Not entered'}</dd></div><div><dt>Diastolic BP</dt><dd>${result.latest.diastolic ? escapeHtml(result.latest.diastolic.value + ' ' + result.latest.diastolic.unit) : 'Not entered'}</dd></div><div><dt>Configured comparison</dt><dd>${result.abnormal.length ? escapeHtml(result.abnormal.join('; ')) : 'No configured comparison met or insufficient entries'}</dd></div></dl></section>
+      <div class="calculation-note"><strong>Reference basis for synthetic evaluation:</strong> WHO consolidated PPH guideline (2025) and Kenya Ministry of Health Basic Obstetric Protocols (2026). Rule version: OP007-PPH-SIM-0.1. This is a preliminary software translation; it requires clinical review before any clinical deployment. Missing or stale observations are not treated as normal.</div>`;
+  }
   if (appState.activeTab === 'workflow') return `
     <div class="tab-intro"><div><span class="eyebrow">DOCUMENTATION TIMELINE</span><h3>Workflow log</h3><p>Record that a documentation or review activity was completed. This is not a clinical checklist or instruction.</p></div></div>
     <form class="entry-form workflow-form" id="workflowForm">
