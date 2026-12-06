@@ -24,6 +24,14 @@ CREATE TABLE readiness_checks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),even
 CREATE TABLE alert_instances(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),event_id uuid NOT NULL,facility_id uuid NOT NULL,protocol_version_id uuid NOT NULL REFERENCES protocol_versions(id),rule_code text NOT NULL CHECK(rule_code ~ '^[A-Z0-9_-]{2,64}$'),severity text NOT NULL CHECK(severity IN('informational','review_required','urgent_review')),state text NOT NULL CHECK(state IN('triggered','acknowledged','resolved','superseded')),trigger_snapshot jsonb NOT NULL CHECK(jsonb_typeof(trigger_snapshot)='object'),triggered_at timestamptz NOT NULL,acknowledged_by uuid REFERENCES users(id),acknowledged_at timestamptz,resolution_note text CHECK(resolution_note IS NULL OR length(resolution_note)<=1000),resolved_by uuid REFERENCES users(id),resolved_at timestamptz,environment text NOT NULL DEFAULT 'synthetic' CHECK(environment='synthetic'),client_operation_id uuid NOT NULL UNIQUE,FOREIGN KEY(event_id,facility_id) REFERENCES events(id,facility_id));
 CREATE TABLE audit_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),facility_id uuid NOT NULL REFERENCES facilities(id),event_id uuid,actor_user_id uuid REFERENCES users(id),action text NOT NULL CHECK(length(btrim(action)) BETWEEN 1 AND 100),entity_type text NOT NULL CHECK(length(btrim(entity_type)) BETWEEN 1 AND 80),entity_id uuid,occurred_at timestamptz NOT NULL DEFAULT now(),request_id text,before_snapshot jsonb,after_snapshot jsonb,metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(metadata)='object'),FOREIGN KEY(event_id,facility_id) REFERENCES events(id,facility_id));
 CREATE TABLE sync_operations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),facility_id uuid NOT NULL REFERENCES facilities(id),user_id uuid NOT NULL REFERENCES users(id),client_operation_id uuid NOT NULL UNIQUE,entity_type text NOT NULL CHECK(entity_type IN('event','measurement','observation','workflow_entry','readiness_check','alert_instance')),entity_id uuid,event_id uuid,base_version integer NOT NULL CHECK(base_version>0),payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object'),state text NOT NULL CHECK(state IN('queued','accepted','conflict','rejected')),received_at timestamptz NOT NULL DEFAULT now(),processed_at timestamptz,conflict_reason text,FOREIGN KEY(event_id,facility_id) REFERENCES events(id,facility_id));
+CREATE OR REPLACE FUNCTION guard_event_version_increment() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF NEW.version <> OLD.version + 1 OR current_setting('app.event_write_version',true) IS DISTINCT FROM OLD.version::text THEN
+  RAISE EXCEPTION 'event writes require begin_event_operation with the current base version';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER events_version_guard BEFORE UPDATE ON events FOR EACH ROW EXECUTE FUNCTION guard_event_version_increment();
 CREATE INDEX events_facility_started_idx ON events(facility_id,started_at DESC);
 CREATE INDEX measurements_event_time_idx ON measurements(event_id,measured_at);
 CREATE INDEX observations_event_time_idx ON observations(event_id,measured_at);
@@ -76,10 +84,22 @@ BEGIN
  IF NOT FOUND THEN UPDATE operation_receipts SET state='rejected',completed_at=now(),response='{"reason":"event_not_found_or_wrong_facility"}'::jsonb WHERE id=rid; RETURN QUERY SELECT 'rejected'::text,NULL::integer,rid; RETURN; END IF;
  IF ev.status<>'open' THEN UPDATE operation_receipts SET state='rejected',completed_at=now(),response='{"reason":"event_closed"}'::jsonb WHERE id=rid; RETURN QUERY SELECT 'rejected'::text,ev.version,rid; RETURN; END IF;
  IF ev.version<>p_base_version THEN UPDATE operation_receipts SET state='conflict',completed_at=now(),response=jsonb_build_object('reason','stale_base_version','current_version',ev.version) WHERE id=rid; RETURN QUERY SELECT 'conflict'::text,ev.version,rid; RETURN; END IF;
+ PERFORM set_config('app.event_write_version',ev.version::text,true);
  UPDATE events SET version=version+1,updated_at=now() WHERE id=p_event_id AND facility_id=p_facility_id RETURNING version INTO ev.version;
  RETURN QUERY SELECT 'accepted'::text,ev.version,rid;
 END $$;
-CREATE OR REPLACE FUNCTION complete_event_operation(p_receipt_id uuid,p_entity_id uuid,p_response jsonb DEFAULT '{}'::jsonb) RETURNS void LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION reject_uncompleted_operation() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF EXISTS(SELECT 1 FROM operation_receipts WHERE id=NEW.id AND state='processing') THEN
+  RAISE EXCEPTION 'operation receipt must be completed before transaction commit';
+ END IF;
+ RETURN NULL;
+END $;
+CREATE CONSTRAINT TRIGGER operation_receipt_must_complete
+AFTER INSERT OR UPDATE ON operation_receipts
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_uncompleted_operation();
+
+CREATE OR REPLACE FUNCTION complete_event_operation(p_receipt_id uuid,p_entity_id uuid,p_response jsonb DEFAULT '{}'::jsonb) RETURNS void LANGUAGE plpgsql AS $
 BEGIN
  UPDATE operation_receipts SET entity_id=p_entity_id,state='applied',completed_at=now(),response=COALESCE(p_response,'{}'::jsonb) WHERE id=p_receipt_id AND state='processing';
  IF NOT FOUND THEN RAISE EXCEPTION 'operation receipt is not processing'; END IF;
