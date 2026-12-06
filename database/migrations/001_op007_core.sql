@@ -70,7 +70,7 @@ CREATE OR REPLACE FUNCTION begin_event_operation(p_facility_id uuid,p_user_id uu
 RETURNS TABLE(outcome text,current_version integer,receipt_id uuid) LANGUAGE plpgsql AS $$
 DECLARE ev events%ROWTYPE; prior operation_receipts%ROWTYPE; ph text; rid uuid;
 BEGIN
- IF p_entity_type NOT IN('event','measurement','observation','workflow_entry','readiness_check','alert_instance') OR p_base_version IS NULL OR p_base_version<=0 OR jsonb_typeof(p_payload)<>'object' THEN RAISE EXCEPTION 'invalid operation envelope'; END IF;
+ IF p_entity_type NOT IN('event','measurement','observation','workflow_entry','readiness_check','alert_instance') OR p_base_version IS NULL OR p_base_version<=0 OR jsonb_typeof(p_payload)<>'object' OR p_user_id IS DISTINCT FROM app_user_id() OR p_facility_id IS DISTINCT FROM app_facility_id() THEN RAISE EXCEPTION 'invalid operation envelope or caller context'; END IF;
  ph:=encode(digest(p_payload::text,'sha256'),'hex');
  INSERT INTO operation_receipts(facility_id,user_id,client_operation_id,event_id,entity_type,base_version,payload,payload_sha256,state)
  VALUES(p_facility_id,p_user_id,p_client_operation_id,p_event_id,p_entity_type,p_base_version,p_payload,ph,'processing')
@@ -98,6 +98,22 @@ END $;
 CREATE CONSTRAINT TRIGGER operation_receipt_must_complete
 AFTER INSERT OR UPDATE ON operation_receipts
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_uncompleted_operation();
+
+CREATE OR REPLACE FUNCTION require_operation_audit_record() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF NEW.state='applied' AND NOT EXISTS(
+  SELECT 1 FROM audit_events a
+  WHERE a.facility_id=NEW.facility_id
+    AND a.event_id=NEW.event_id
+    AND a.request_id=NEW.client_operation_id::text
+ ) THEN
+  RAISE EXCEPTION 'applied operation requires its audit row in the same transaction';
+ END IF;
+ RETURN NULL;
+END $;
+CREATE CONSTRAINT TRIGGER operation_requires_audit
+AFTER UPDATE ON operation_receipts
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION require_operation_audit_record();
 
 CREATE OR REPLACE FUNCTION complete_event_operation(p_receipt_id uuid,p_entity_id uuid,p_response jsonb DEFAULT '{}'::jsonb) RETURNS void LANGUAGE plpgsql AS $
 BEGIN
