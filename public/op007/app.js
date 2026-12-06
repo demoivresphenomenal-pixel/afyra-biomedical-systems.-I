@@ -149,6 +149,9 @@ function renderRecord() {
     persist(); render();
   });
   bindTabActions(event);
+  if (event.status === 'Closed') {
+    root.querySelectorAll('#tabContent input, #tabContent select, #tabContent button[type="submit"], #tabContent [data-remove-measurement], #tabContent [data-remove-observation]').forEach(control => { control.disabled = true; });
+  }
 }
 function tabContent(event) {
   if (appState.activeTab === 'overview') return `
@@ -288,6 +291,5 @@ $('#clearAllBtn').addEventListener('click', () => {
   appState.events = []; appState.selectedId = null; appState.activeTab = 'overview';
   persist(); render(); toast('Browser-local prototype data cleared.');
 });
-$('#emptyCreateBtn').addEventListener('click', openEventDialog);
 load();
 render();
