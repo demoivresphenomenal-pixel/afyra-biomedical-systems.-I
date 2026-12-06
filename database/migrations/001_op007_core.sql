@@ -129,7 +129,7 @@ $complete_operation$;
 -- and active membership. Missing settings fail closed (NULL never matches a tenant).
 CREATE OR REPLACE FUNCTION app_user_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.user_id',true),'')::uuid $$;
 CREATE OR REPLACE FUNCTION app_facility_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.facility_id',true),'')::uuid $$;
-DO $
+DO $rls_setup$
 DECLARE t text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['memberships','events','operation_receipts','measurements','observations','workflow_entries','readiness_checks','alert_instances','audit_events','sync_operations'] LOOP
@@ -141,7 +141,8 @@ BEGIN
    EXECUTE format('CREATE POLICY %I ON %I USING (facility_id=app_facility_id() AND EXISTS (SELECT 1 FROM memberships m WHERE m.facility_id=app_facility_id() AND m.user_id=app_user_id() AND m.revoked_at IS NULL)) WITH CHECK (facility_id=app_facility_id() AND EXISTS (SELECT 1 FROM memberships m WHERE m.facility_id=app_facility_id() AND m.user_id=app_user_id() AND m.revoked_at IS NULL))',t||'_facility_member_isolation',t);
   END IF;
  END LOOP;
-END $;
+END
+$rls_setup$;
 -- API roles must not own tables, have BYPASSRLS, or possess TRUNCATE/DDL privileges.
 -- No direct browser table access. Provision grants, secret management, TLS, encryption,
 -- backup policy, restricted audit insertion and external audit retention separately.
