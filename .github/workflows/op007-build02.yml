@@ -1,0 +1,19 @@
+name: OP-007 Build 02 verification
+on:
+  pull_request:
+  push:
+    branches: [main, feature/op007-build02-governed-alerts]
+jobs:
+  synthetic-tests-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run synthetic acceptance tests
+        run: node --test tests/op007-build02.test.mjs
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Build application
+        run: npm run build
