@@ -1,6 +1,6 @@
 import { evaluateSyntheticAlerts, totalLoss } from './alert-engine.js';
 import { validateSyntheticObservation } from './validation.js';
-const STORE_KEY = 'afyra.op007.build02.v1';
+const STORE_KEY = 'afyra.op007.build01.v1';
 const appState = { events: [], selectedId: null, activeTab: 'overview' };
 const $ = (selector, root = document) => root.querySelector(selector);
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
