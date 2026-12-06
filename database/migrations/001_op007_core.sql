@@ -89,18 +89,19 @@ BEGIN
  UPDATE events SET version=version+1,updated_at=now() WHERE id=p_event_id AND facility_id=p_facility_id RETURNING version INTO ev.version;
  RETURN QUERY SELECT 'accepted'::text,ev.version,rid;
 END $$;
-CREATE OR REPLACE FUNCTION reject_uncompleted_operation() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION reject_uncompleted_operation() RETURNS trigger LANGUAGE plpgsql AS $receipt_guard$
 BEGIN
  IF EXISTS(SELECT 1 FROM operation_receipts WHERE id=NEW.id AND state='processing') THEN
   RAISE EXCEPTION 'operation receipt must be completed before transaction commit';
  END IF;
  RETURN NULL;
-END $;
+END
+$receipt_guard$;
 CREATE CONSTRAINT TRIGGER operation_receipt_must_complete
 AFTER INSERT OR UPDATE ON operation_receipts
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_uncompleted_operation();
 
-CREATE OR REPLACE FUNCTION require_operation_audit_record() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION require_operation_audit_record() RETURNS trigger LANGUAGE plpgsql AS $audit_guard$
 BEGIN
  IF NEW.state='applied' AND NOT EXISTS(
   SELECT 1 FROM audit_events a
@@ -111,16 +112,18 @@ BEGIN
   RAISE EXCEPTION 'applied operation requires its audit row in the same transaction';
  END IF;
  RETURN NULL;
-END $;
+END
+$audit_guard$;
 CREATE CONSTRAINT TRIGGER operation_requires_audit
 AFTER UPDATE ON operation_receipts
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION require_operation_audit_record();
 
-CREATE OR REPLACE FUNCTION complete_event_operation(p_receipt_id uuid,p_entity_id uuid,p_response jsonb DEFAULT '{}'::jsonb) RETURNS void LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION complete_event_operation(p_receipt_id uuid,p_entity_id uuid,p_response jsonb DEFAULT '{}'::jsonb) RETURNS void LANGUAGE plpgsql AS $complete_operation$
 BEGIN
  UPDATE operation_receipts SET entity_id=p_entity_id,state='applied',completed_at=now(),response=COALESCE(p_response,'{}'::jsonb) WHERE id=p_receipt_id AND state='processing';
  IF NOT FOUND THEN RAISE EXCEPTION 'operation receipt is not processing'; END IF;
-END $$;
+END
+$complete_operation$;
 
 -- Backend sets these transaction-local values only after validating signed identity
 -- and active membership. Missing settings fail closed (NULL never matches a tenant).
