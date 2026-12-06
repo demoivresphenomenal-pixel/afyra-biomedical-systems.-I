@@ -13,14 +13,14 @@
   <div class="safety-banner"><strong>SIMULATION ONLY — NOT FOR CLINICAL USE</strong><span>Use synthetic data only. Do not enter patient names, identifiers or live clinical information.</span></div>
   <header class="topbar">
     <a class="brand" href="/" aria-label="AFYRA home"><span class="brand-mark">A</span><span>AFYRA<small>BIOMEDICAL SYSTEMS</small></span></a>
-    <div class="topbar-right"><span class="build-tag">ENGINEERING BUILD 01</span><a href="/" class="back-link">← AFYRA platform</a></div>
+    <div class="topbar-right"><span class="build-tag">ENGINEERING BUILD 02</span><a href="/" class="back-link">← AFYRA platform</a></div>
   </header>
   <main class="shell">
     <section class="page-heading">
       <div><p class="eyebrow">OP-007 / MATERNAL RESPONSE INTELLIGENCE</p><h1>PPH Event Record</h1><p class="lede">A structured event record for simulated blood-loss entries, observations, workflow documentation and facility readiness checks.</p></div>
       <button class="primary-btn" id="newEventBtn">＋ New simulated event</button>
     </section>
-    <section class="prototype-notice"><span class="notice-icon">i</span><p><strong>Prototype boundary.</strong> This build records entered values and calculates their arithmetic sum. It does not diagnose PPH, compare values with clinical thresholds, recommend treatment, issue clinical alerts or replace professional judgement. No backend, account system or multi-user sync is connected.</p></section>
+    <section class="prototype-notice"><span class="notice-icon">i</span><p><strong>Prototype boundary.</strong> This build records synthetic event data and includes a provisional alert-rule simulator for synthetic testing only. It does not provide clinical decision support or replace professional judgement. No backend, account system or multi-user sync is connected.</p></section>
     <section class="metric-grid" aria-label="Prototype summary">
       <article class="metric"><span>SIMULATED EVENTS</span><strong id="metricEvents">0</strong><small>Stored in this browser</small></article>
       <article class="metric"><span>ACTIVE RECORDS</span><strong id="metricActive">0</strong><small>Not marked closed</small></article>
@@ -37,7 +37,7 @@
         <div class="empty-state"><div class="empty-symbol">＋</div><h2>Start with a simulated event</h2><p>Create a synthetic record to explore the event workflow. No patient information is required or permitted.</p><button class="primary-btn" id="emptyCreateBtn">Create simulated event</button></div>
       </section>
     </div>
-    <footer class="app-footer"><span>AFYRA Biomedical Systems · OP-007 · Build 01 · V1.0</span><span>Local-only prototype · No clinical use</span><button id="exportAllBtn" class="footer-link">Export synthetic records (JSON)</button><button id="clearAllBtn" class="footer-link danger-link">Clear browser data</button></footer>
+    <footer class="app-footer"><span>AFYRA Biomedical Systems · OP-007 · Build 01 · V1.0</span><span>Build 02 · Local-only prototype · Synthetic alerts only · No clinical use</span><button id="exportAllBtn" class="footer-link">Export synthetic records (JSON)</button><button id="clearAllBtn" class="footer-link danger-link">Clear browser data</button></footer>
   </main>
 
   <dialog id="eventDialog" class="dialog">
