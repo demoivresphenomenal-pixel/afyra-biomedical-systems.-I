@@ -35,9 +35,10 @@ CREATE INDEX sync_state_received_idx ON sync_operations(state,received_at);
 CREATE OR REPLACE FUNCTION validate_protocol_rules_json() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE r jsonb;
 BEGIN
- IF jsonb_typeof(NEW.rules_json)<>'object' OR NEW.rules_json->>'schemaVersion'<>'1' OR jsonb_typeof(NEW.rules_json->'rules')<>'array' THEN RAISE EXCEPTION 'rules_json must match OP007 protocol schema version 1'; END IF;
+ IF jsonb_typeof(NEW.rules_json)<>'object' OR jsonb_object_length(NEW.rules_json)<>2 OR NEW.rules_json->>'schemaVersion'<>'1' OR jsonb_typeof(NEW.rules_json->'rules')<>'array' THEN RAISE EXCEPTION 'rules_json must match OP007 protocol schema version 1'; END IF;
  FOR r IN SELECT value FROM jsonb_array_elements(NEW.rules_json->'rules') LOOP
-  IF jsonb_typeof(r)<>'object' OR NOT(r ?& ARRAY['code','description','condition']) OR jsonb_typeof(r->'code')<>'string' OR jsonb_typeof(r->'description')<>'string' OR jsonb_typeof(r->'condition')<>'object' OR length(r->>'code') NOT BETWEEN 2 AND 64 OR length(r->>'description') NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'each rule requires code, description and object condition'; END IF;
+  IF jsonb_typeof(r)<>'object' OR jsonb_object_length(r)<>3 OR NOT(r ?& ARRAY['code','description','condition']) OR jsonb_typeof(r->'code')<>'string' OR jsonb_typeof(r->'description')<>'string' OR jsonb_typeof(r->'condition')<>'object' OR length(r->>'code') NOT BETWEEN 2 AND 64 OR length(r->>'description') NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'each rule requires exactly code, description and condition'; END IF;
+  IF jsonb_object_length(r->'condition')<>3 OR NOT((r->'condition') ?& ARRAY['metric','operator','value']) OR jsonb_typeof(r->'condition'->'metric')<>'string' OR jsonb_typeof(r->'condition'->'operator')<>'string' OR jsonb_typeof(r->'condition'->'value')<>'number' OR r->'condition'->>'metric' NOT IN('blood_loss_ml','pulse_rate_bpm','systolic_bp_mmhg','diastolic_bp_mmhg','shock_index') OR r->'condition'->>'operator' NOT IN('gt','gte','lt','lte','eq') THEN RAISE EXCEPTION 'condition must contain supported metric, operator and numeric value'; END IF;
  END LOOP;
  RETURN NEW;
 END $$;
@@ -53,6 +54,8 @@ CREATE TRIGGER protocol_status_guard BEFORE UPDATE OF status ON protocol_version
 CREATE OR REPLACE FUNCTION reject_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit_events is append-only'; END $$;
 CREATE TRIGGER audit_events_no_update_delete BEFORE UPDATE OR DELETE ON audit_events FOR EACH ROW EXECUTE FUNCTION reject_audit_mutation();
 CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON audit_events FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_mutation();
+CREATE TRIGGER protocol_approvals_immutable BEFORE UPDATE OR DELETE ON protocol_approvals FOR EACH ROW EXECUTE FUNCTION reject_audit_mutation();
+CREATE TRIGGER protocol_approvals_no_truncate BEFORE TRUNCATE ON protocol_approvals FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_mutation();
 
 -- Reserve idempotency key, lock event, compare base version and increment atomically.
 CREATE OR REPLACE FUNCTION begin_event_operation(p_facility_id uuid,p_user_id uuid,p_client_operation_id uuid,p_event_id uuid,p_entity_type text,p_base_version integer,p_payload jsonb)
@@ -86,15 +89,19 @@ END $$;
 -- and active membership. Missing settings fail closed (NULL never matches a tenant).
 CREATE OR REPLACE FUNCTION app_user_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.user_id',true),'')::uuid $$;
 CREATE OR REPLACE FUNCTION app_facility_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.facility_id',true),'')::uuid $$;
-DO $$
+DO $
 DECLARE t text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['memberships','events','operation_receipts','measurements','observations','workflow_entries','readiness_checks','alert_instances','audit_events','sync_operations'] LOOP
   EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY',t);
-  EXECUTE format('CREATE POLICY %I ON %I USING (facility_id=app_facility_id()) WITH CHECK (facility_id=app_facility_id())',t||'_facility_isolation',t);
+  IF t='memberships' THEN
+   EXECUTE 'CREATE POLICY memberships_self_facility ON memberships USING (facility_id=app_facility_id() AND user_id=app_user_id()) WITH CHECK (facility_id=app_facility_id() AND user_id=app_user_id())';
+  ELSE
+   EXECUTE format('CREATE POLICY %I ON %I USING (facility_id=app_facility_id() AND EXISTS (SELECT 1 FROM memberships m WHERE m.facility_id=app_facility_id() AND m.user_id=app_user_id() AND m.revoked_at IS NULL)) WITH CHECK (facility_id=app_facility_id() AND EXISTS (SELECT 1 FROM memberships m WHERE m.facility_id=app_facility_id() AND m.user_id=app_user_id() AND m.revoked_at IS NULL))',t||'_facility_member_isolation',t);
+  END IF;
  END LOOP;
-END $$;
+END $;
 -- API roles must not own tables, have BYPASSRLS, or possess TRUNCATE/DDL privileges.
 -- No direct browser table access. Provision grants, secret management, TLS, encryption,
 -- backup policy, restricted audit insertion and external audit retention separately.
