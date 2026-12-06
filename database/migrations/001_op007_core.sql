@@ -53,11 +53,11 @@ END $$;
 CREATE TRIGGER protocol_rules_validate BEFORE INSERT OR UPDATE OF rules_json ON protocol_versions FOR EACH ROW EXECUTE FUNCTION validate_protocol_rules_json();
 CREATE OR REPLACE FUNCTION guard_protocol_status() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- IF NEW.status='approved_for_synthetic_test' AND OLD.status IS DISTINCT FROM NEW.status AND NOT EXISTS(SELECT 1 FROM protocol_approvals p WHERE p.protocol_version_id=NEW.id AND p.approval_scope='synthetic_test' AND p.decision='approved') THEN RAISE EXCEPTION 'synthetic-test approval record required'; END IF;
- IF OLD.status='retired' AND NEW.status<>'retired' THEN RAISE EXCEPTION 'retired protocols cannot be reactivated'; END IF;
+ IF NEW.status='approved_for_synthetic_test' AND (TG_OP='INSERT' OR OLD.status IS DISTINCT FROM NEW.status) AND NOT EXISTS(SELECT 1 FROM protocol_approvals p WHERE p.protocol_version_id=NEW.id AND p.approval_scope='synthetic_test' AND p.decision='approved') THEN RAISE EXCEPTION 'synthetic-test approval record required'; END IF;
+ IF TG_OP='UPDATE' AND OLD.status='retired' AND NEW.status<>'retired' THEN RAISE EXCEPTION 'retired protocols cannot be reactivated'; END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER protocol_status_guard BEFORE UPDATE OF status ON protocol_versions FOR EACH ROW EXECUTE FUNCTION guard_protocol_status();
+CREATE TRIGGER protocol_status_guard BEFORE INSERT OR UPDATE OF status ON protocol_versions FOR EACH ROW EXECUTE FUNCTION guard_protocol_status();
 
 CREATE OR REPLACE FUNCTION reject_audit_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit_events is append-only'; END $$;
 CREATE TRIGGER audit_events_no_update_delete BEFORE UPDATE OR DELETE ON audit_events FOR EACH ROW EXECUTE FUNCTION reject_audit_mutation();
