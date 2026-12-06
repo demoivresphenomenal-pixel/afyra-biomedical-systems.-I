@@ -22,7 +22,7 @@ function Brand() {
 
 function Header() {
   const [open,setOpen] = useState(false);
-  const links = [["Platform","#platform"],["Portfolio","#portfolio"],["Research","#research"],["Engineering","#approach"],["Knowledge Hub","#knowledge"],["Journal","#journal"]];
+  const links = [["Platform","#platform"],["Portfolio","#portfolio"],["OP-007 Lab","/op007/"],["Research","#research"],["Engineering","#approach"],["Knowledge Hub","#knowledge"],["Journal","#journal"]];
   return <header className="site-header"><Brand />
     <button className="menu-toggle" aria-label={open ? "Close navigation" : "Open navigation"} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open ? "×" : "☰"}</button>
     <nav className={open ? "main-nav open" : "main-nav"} aria-label="Main navigation">
