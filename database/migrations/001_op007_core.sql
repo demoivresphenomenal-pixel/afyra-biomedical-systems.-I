@@ -24,13 +24,14 @@ CREATE TABLE readiness_checks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),even
 CREATE TABLE alert_instances(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),event_id uuid NOT NULL,facility_id uuid NOT NULL,protocol_version_id uuid NOT NULL REFERENCES protocol_versions(id),rule_code text NOT NULL CHECK(rule_code ~ '^[A-Z0-9_-]{2,64}$'),severity text NOT NULL CHECK(severity IN('informational','review_required','urgent_review')),state text NOT NULL CHECK(state IN('triggered','acknowledged','resolved','superseded')),trigger_snapshot jsonb NOT NULL CHECK(jsonb_typeof(trigger_snapshot)='object'),triggered_at timestamptz NOT NULL,acknowledged_by uuid REFERENCES users(id),acknowledged_at timestamptz,resolution_note text CHECK(resolution_note IS NULL OR length(resolution_note)<=1000),resolved_by uuid REFERENCES users(id),resolved_at timestamptz,environment text NOT NULL DEFAULT 'synthetic' CHECK(environment='synthetic'),client_operation_id uuid NOT NULL UNIQUE,FOREIGN KEY(event_id,facility_id) REFERENCES events(id,facility_id));
 CREATE TABLE audit_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),facility_id uuid NOT NULL REFERENCES facilities(id),event_id uuid,actor_user_id uuid REFERENCES users(id),action text NOT NULL CHECK(length(btrim(action)) BETWEEN 1 AND 100),entity_type text NOT NULL CHECK(length(btrim(entity_type)) BETWEEN 1 AND 80),entity_id uuid,occurred_at timestamptz NOT NULL DEFAULT now(),request_id text,before_snapshot jsonb,after_snapshot jsonb,metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK(jsonb_typeof(metadata)='object'),FOREIGN KEY(event_id,facility_id) REFERENCES events(id,facility_id));
 CREATE TABLE sync_operations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),facility_id uuid NOT NULL REFERENCES facilities(id),user_id uuid NOT NULL REFERENCES users(id),client_operation_id uuid NOT NULL UNIQUE,entity_type text NOT NULL CHECK(entity_type IN('event','measurement','observation','workflow_entry','readiness_check','alert_instance')),entity_id uuid,event_id uuid,base_version integer NOT NULL CHECK(base_version>0),payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object'),state text NOT NULL CHECK(state IN('queued','accepted','conflict','rejected')),received_at timestamptz NOT NULL DEFAULT now(),processed_at timestamptz,conflict_reason text,FOREIGN KEY(event_id,facility_id) REFERENCES events(id,facility_id));
-CREATE OR REPLACE FUNCTION guard_event_version_increment() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION guard_event_version_increment() RETURNS trigger LANGUAGE plpgsql AS $version_guard$
 BEGIN
  IF NEW.version <> OLD.version + 1 OR current_setting('app.event_write_version',true) IS DISTINCT FROM OLD.version::text THEN
   RAISE EXCEPTION 'event writes require begin_event_operation with the current base version';
  END IF;
  RETURN NEW;
-END $;
+END
+$version_guard$;
 CREATE TRIGGER events_version_guard BEFORE UPDATE ON events FOR EACH ROW EXECUTE FUNCTION guard_event_version_increment();
 CREATE INDEX events_facility_started_idx ON events(facility_id,started_at DESC);
 CREATE INDEX measurements_event_time_idx ON measurements(event_id,measured_at);
