@@ -21,7 +21,14 @@ Migration `002_op007_identity_context.sql` creates:
 - `op007_api`: NOLOGIN, NOBYPASSRLS group role with EXECUTE on the resolver.
 - `resolve_active_membership(provider, subject, facility_id)`: SECURITY DEFINER, fixed search_path, returns only active roles for one selected facility and an enabled, pre-provisioned user. Multiple active roles are aggregated; revoked memberships are excluded.
 
-Provision a local or deployment login role separately and grant it membership in `op007_api`. Example, executed by a database administrator with a locally chosen password that is never committed:\n\n\`\`\`sql\nCREATE ROLE op007_local_login LOGIN INHERIT NOBYPASSRLS PASSWORD 'choose-a-local-secret';\nGRANT op007_api TO op007_local_login;\n\`\`\`\n\nDo not give the API login role BYPASSRLS or use the postgres superuser for API runtime. Production grants on operational tables require a separate reviewed deployment script.
+Provision a local or deployment login role separately and grant it membership in `op007_api`. Example, executed by a database administrator with a locally chosen password that is never committed:
+
+\`\`\`sql
+CREATE ROLE op007_local_login LOGIN INHERIT NOBYPASSRLS PASSWORD 'choose-a-local-secret';
+GRANT op007_api TO op007_local_login;
+\`\`\`
+
+Do not give the API login role BYPASSRLS or use the postgres superuser for API runtime. Production grants on operational tables require a separate reviewed deployment script.
 
 ## Constraints
 
