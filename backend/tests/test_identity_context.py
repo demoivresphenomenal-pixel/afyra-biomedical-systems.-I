@@ -16,9 +16,11 @@ class FakeConnection:
     def __init__(self, memberships):
         self.memberships = memberships
         self.local_context = None
+        self.requested_facility = None
 
     def execute(self, query, params=None):
-        if "resolve_active_memberships" in query:
+        if "resolve_active_membership" in query:
+            self.requested_facility = params[2]
             return self
         if "set_config('app.user_id'" in query:
             self.local_context = params
@@ -26,7 +28,7 @@ class FakeConnection:
         raise AssertionError(f"Unexpected SQL: {query}")
 
     def fetchone(self):
-        return self.memberships[0] if self.memberships else None
+        return next((row for row in self.memberships if row[1] == self.requested_facility), None)
 
     def transaction(self):
         return FakeTransaction()
