@@ -9,11 +9,10 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is only set in PostgreSQL CI")
-def test_database_resolver_returns_only_active_memberships():
+def test_database_resolver_returns_only_active_roles_for_selected_facility():
     organization_id = uuid4()
     facility_id = uuid4()
     user_id = uuid4()
-    grantor_id = user_id
     subject = f"synthetic-{uuid4()}"
 
     with psycopg.connect(DATABASE_URL) as connection:
@@ -39,15 +38,41 @@ def test_database_resolver_returns_only_active_memberships():
             connection.execute(
                 """
                 INSERT INTO memberships(id, user_id, facility_id, role, granted_by)
-                VALUES (%s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s), (%s, %s, %s, %s, %s)
                 """,
-                (uuid4(), user_id, facility_id, "clinician", grantor_id),
+                (
+                    uuid4(), user_id, facility_id, "clinician", user_id,
+                    uuid4(), user_id, facility_id, "auditor", user_id,
+                ),
             )
-            rows = connection.execute(
+            connection.execute(
                 """
-                SELECT resolved_user_id, resolved_facility_id, resolved_role
-                FROM public.resolve_active_memberships(%s, %s)
+                INSERT INTO memberships(
+                    id, user_id, facility_id, role, granted_by, revoked_by, revoked_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, now())
                 """,
-                ("supabase", subject),
-            ).fetchall()
-            assert rows == [(user_id, facility_id, "clinician")]
+                (uuid4(), user_id, facility_id, "midwife_nurse", user_id, user_id),
+            )
+            row = connection.execute(
+                """
+                SELECT resolved_user_id, resolved_facility_id,
+                       resolved_roles, resolved_facility_name
+                FROM public.resolve_active_membership(%s, %s, %s)
+                """,
+                ("supabase", subject, facility_id),
+            ).fetchone()
+            assert row == (
+                user_id,
+                facility_id,
+                ["auditor", "clinician"],
+                "Synthetic Facility",
+            )
+
+            # A different facility selector must not reveal the user's memberships.
+            assert connection.execute(
+                """
+                SELECT 1 FROM public.resolve_active_membership(%s, %s, %s)
+                """,
+                ("supabase", subject, uuid4()),
+            ).fetchone() is None
