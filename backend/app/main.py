@@ -108,7 +108,7 @@ def create_app(
 
         with db_pool.connection() as connection:
             with connection.transaction():
-                rows = connection.execute(
+                selected = connection.execute(
                     """
                     SELECT resolved_user_id, resolved_facility_id,
                            resolved_roles, resolved_facility_name
@@ -163,7 +163,7 @@ def create_app(
         return {"status": "ready", "database": "reachable"}
 
     @application.get("/api/v1/me", tags=["identity"])
-    def me(context: AuthContext = Depends(current_context)) -> dict[str, str]:
+    def me(context: AuthContext = Depends(current_context)) -> dict[str, Any]:
         return {
             "user_id": str(context.user_id),
             "facility_id": str(context.facility_id),
