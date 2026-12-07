@@ -121,7 +121,7 @@ def create_app(
                     ),
                 ).fetchone()
 
-                if selected is None:
+                if selected is None or UUID(str(selected[1])) != x_facility_id:
                     raise HTTPException(status_code=403, detail="active_facility_membership_required")
 
                 user_id = UUID(str(selected[0]))
