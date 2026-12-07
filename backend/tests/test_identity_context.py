@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.core.security import IdentityProviderUnavailable
 from app.main import create_app
 
 
@@ -62,7 +63,6 @@ def fake_verifier(token, settings):
     if token != "valid-test-token":
         from jwt import InvalidTokenError
         raise InvalidTokenError("invalid test token")
-    # Forged role and tenant claims must never become authorization inputs.
     return {
         "sub": "provider-subject-123",
         "role": "service_role",
@@ -71,21 +71,28 @@ def fake_verifier(token, settings):
     }
 
 
-def make_app(memberships):
+def make_app(memberships, verifier=fake_verifier):
     connection = FakeConnection(memberships)
     app = create_app(
         settings=Settings(app_env="test", auth_provider_id="supabase"),
         pool=FakePool(connection),
         manage_pool=False,
-        token_verifier=fake_verifier,
+        token_verifier=verifier,
     )
     return app, connection
+
+
+def request_me(client, token="valid-test-token", facility=FACILITY_ID):
+    headers = {"X-Facility-ID": str(facility)}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    return client.get("/api/v1/me", headers=headers)
 
 
 def test_missing_bearer_token_is_rejected():
     app, _ = make_app([])
     with TestClient(app) as client:
-        response = client.get("/api/v1/me", headers={"X-Facility-ID": str(FACILITY_ID)})
+        response = request_me(client, token=None)
     assert response.status_code == 401
 
 
@@ -100,23 +107,24 @@ def test_missing_facility_selector_is_rejected():
 def test_invalid_token_is_rejected():
     app, _ = make_app([])
     with TestClient(app) as client:
-        response = client.get(
-            "/api/v1/me",
-            headers={"Authorization": "Bearer invalid", "X-Facility-ID": str(FACILITY_ID)},
-        )
+        response = request_me(client, token="invalid")
     assert response.status_code == 401
+
+
+def test_jwks_outage_fails_closed_as_service_unavailable():
+    def unavailable(token, settings):
+        raise IdentityProviderUnavailable("identity_signing_keys_unavailable")
+
+    app, _ = make_app([], verifier=unavailable)
+    with TestClient(app) as client:
+        response = request_me(client)
+    assert response.status_code == 503
 
 
 def test_database_membership_overrides_forged_jwt_role_and_facility():
     app, connection = make_app([(USER_ID, FACILITY_ID, "clinician", "Synthetic Facility A")])
     with TestClient(app) as client:
-        response = client.get(
-            "/api/v1/me",
-            headers={
-                "Authorization": "Bearer valid-test-token",
-                "X-Facility-ID": str(FACILITY_ID),
-            },
-        )
+        response = request_me(client)
     assert response.status_code == 200
     assert response.json()["user_id"] == str(USER_ID)
     assert response.json()["facility_id"] == str(FACILITY_ID)
@@ -127,12 +135,6 @@ def test_database_membership_overrides_forged_jwt_role_and_facility():
 def test_user_cannot_select_facility_without_active_membership():
     app, connection = make_app([(USER_ID, FACILITY_ID, "clinician", "Synthetic Facility A")])
     with TestClient(app) as client:
-        response = client.get(
-            "/api/v1/me",
-            headers={
-                "Authorization": "Bearer valid-test-token",
-                "X-Facility-ID": str(OTHER_FACILITY_ID),
-            },
-        )
+        response = request_me(client, facility=OTHER_FACILITY_ID)
     assert response.status_code == 403
     assert connection.local_context is None
