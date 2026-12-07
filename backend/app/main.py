@@ -8,7 +8,11 @@ from jwt import PyJWTError
 from psycopg_pool import ConnectionPool
 
 from app.core.config import Settings, get_settings
-from app.core.security import IdentityConfigurationError, verify_access_token
+from app.core.security import (
+    IdentityConfigurationError,
+    IdentityProviderUnavailable,
+    verify_access_token,
+)
 
 
 @dataclass(frozen=True)
@@ -82,6 +86,8 @@ def create_app(
         try:
             claims = request.app.state.token_verifier(token, runtime_settings)
         except IdentityConfigurationError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except IdentityProviderUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except PyJWTError as exc:
             raise HTTPException(
