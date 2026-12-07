@@ -1,0 +1,50 @@
+name: OP-007 Backend Foundation 01
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "database/migrations/**"
+      - "backend/**"
+      - "docs/ADR-AFYRA-OP007-001.md"
+      - ".github/workflows/op007-backend-foundation.yml"
+  push:
+    branches: ['feature/op007-backend-foundation-*']
+jobs:
+  backend-and-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: op007_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d op007_dev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/op007_dev
+      APP_ENV: test
+      PYTHONPATH: ${{ github.workspace }}/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Apply OP-007 schema to disposable PostgreSQL 16
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/001_op007_core.sql
+      - name: Apply trusted identity resolver migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/002_op007_identity_context.sql
+      - name: Run backend foundation tests
+        working-directory: backend
+        run: pytest -q
