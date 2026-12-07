@@ -19,7 +19,7 @@ from app.core.security import (
 class AuthContext:
     user_id: UUID
     facility_id: UUID
-    role: str
+    roles: tuple[str, ...]
     facility_name: str
     provider_subject: str
     connection: Any
@@ -111,22 +111,22 @@ def create_app(
                 rows = connection.execute(
                     """
                     SELECT resolved_user_id, resolved_facility_id,
-                           resolved_role, resolved_facility_name
-                    FROM public.resolve_active_memberships(%s, %s)
+                           resolved_roles, resolved_facility_name
+                    FROM public.resolve_active_membership(%s, %s, %s)
                     """,
-                    (runtime_settings.auth_provider_id, subject),
-                ).fetchall()
+                    (
+                        runtime_settings.auth_provider_id,
+                        subject,
+                        x_facility_id,
+                    ),
+                ).fetchone()
 
-                selected = next(
-                    (row for row in rows if UUID(str(row[1])) == x_facility_id),
-                    None,
-                )
                 if selected is None:
                     raise HTTPException(status_code=403, detail="active_facility_membership_required")
 
                 user_id = UUID(str(selected[0]))
                 facility_id = UUID(str(selected[1]))
-                role = str(selected[2])
+                roles = tuple(str(role) for role in selected[2])
                 facility_name = str(selected[3])
 
                 connection.execute(
@@ -140,7 +140,7 @@ def create_app(
                 yield AuthContext(
                     user_id=user_id,
                     facility_id=facility_id,
-                    role=role,
+                    roles=roles,
                     facility_name=facility_name,
                     provider_subject=subject,
                     connection=connection,
@@ -168,7 +168,7 @@ def create_app(
             "user_id": str(context.user_id),
             "facility_id": str(context.facility_id),
             "facility_name": context.facility_name,
-            "role": context.role,
+            "roles": list(context.roles),
         }
 
     return application
