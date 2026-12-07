@@ -12,6 +12,13 @@ class Settings(BaseSettings):
     db_pool_min_size: int = 1
     db_pool_max_size: int = 5
 
+    auth_provider_id: str = "supabase"
+    auth_issuer: str | None = None
+    auth_jwks_url: str | None = None
+    auth_audience: str = "authenticated"
+    auth_allowed_algorithms: str = "ES256,RS256"
+    auth_clock_skew_seconds: int = 30
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
