@@ -19,7 +19,7 @@
 Migration `002_op007_identity_context.sql` creates:
 - `op007_auth_resolver`: NOLOGIN, narrowly granted SELECT on users/memberships/facilities, BYPASSRLS only for the fixed resolver function.
 - `op007_api`: NOLOGIN, NOBYPASSRLS group role with EXECUTE on the resolver.
-- `resolve_active_memberships(provider, subject)`: SECURITY DEFINER, fixed search_path, returns only active memberships for enabled, pre-provisioned users.
+- `resolve_active_membership(provider, subject, facility_id)`: SECURITY DEFINER, fixed search_path, returns only active roles for one selected facility and an enabled, pre-provisioned user. Multiple active roles are aggregated; revoked memberships are excluded.
 
 Provision the API login role separately and grant it membership in `op007_api`. Do not give the API login role BYPASSRLS. Production grants on operational tables require a separate reviewed deployment script.
 
@@ -36,7 +36,7 @@ Provision the API login role separately and grant it membership in `op007_api`. 
 
 ## Endpoint
 
-`GET /api/v1/me` returns the AFYRA user ID, selected active facility and database-authoritative role. It requires `Authorization: Bearer <access_token>` and `X-Facility-ID: <uuid>`.
+`GET /api/v1/me` returns the AFYRA user ID, selected active facility and database-authoritative roles. It requires `Authorization: Bearer <access_token>` and `X-Facility-ID: <uuid>`.
 
 ## Acceptance
 
