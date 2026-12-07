@@ -54,6 +54,14 @@ def test_database_resolver_returns_only_active_roles_for_selected_facility():
                 """,
                 (uuid4(), user_id, facility_id, "midwife_nurse", user_id, user_id),
             )
+
+            # Exercise the same restricted group role inherited by the API login.
+            connection.execute("SET LOCAL ROLE op007_api")
+            role_security = connection.execute(
+                "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"
+            ).fetchone()
+            assert role_security == (False,)
+
             row = connection.execute(
                 """
                 SELECT resolved_user_id, resolved_facility_id,
@@ -69,7 +77,7 @@ def test_database_resolver_returns_only_active_roles_for_selected_facility():
                 "Synthetic Facility",
             )
 
-            # A different facility selector must not reveal the user's memberships.
+            # A different facility selector must not reveal this user's memberships.
             assert connection.execute(
                 """
                 SELECT 1 FROM public.resolve_active_membership(%s, %s, %s)
