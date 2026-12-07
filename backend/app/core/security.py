@@ -3,11 +3,16 @@ from typing import Any
 
 import jwt
 from jwt import PyJWKClient, PyJWTError
+from jwt.exceptions import PyJWKClientConnectionError
 
 from app.core.config import Settings
 
 
 class IdentityConfigurationError(RuntimeError):
+    pass
+
+
+class IdentityProviderUnavailable(RuntimeError):
     pass
 
 
@@ -26,7 +31,6 @@ def verify_access_token(token: str, settings: Settings) -> dict[str, Any]:
     if not settings.auth_issuer or not settings.auth_jwks_url:
         raise IdentityConfigurationError("identity_provider_not_configured")
 
-    signing_key = _jwks_client(settings.auth_jwks_url).get_signing_key_from_jwt(token)
     algorithms = [
         item.strip()
         for item in settings.auth_allowed_algorithms.split(",")
@@ -34,6 +38,11 @@ def verify_access_token(token: str, settings: Settings) -> dict[str, Any]:
     ]
     if not algorithms or any(item not in {"ES256", "RS256"} for item in algorithms):
         raise IdentityConfigurationError("unsupported_jwt_algorithm_configuration")
+
+    try:
+        signing_key = _jwks_client(settings.auth_jwks_url).get_signing_key_from_jwt(token)
+    except PyJWKClientConnectionError as exc:
+        raise IdentityProviderUnavailable("identity_signing_keys_unavailable") from exc
 
     claims = jwt.decode(
         token,
