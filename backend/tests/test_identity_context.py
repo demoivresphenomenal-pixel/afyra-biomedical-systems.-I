@@ -25,8 +25,8 @@ class FakeConnection:
             return self
         raise AssertionError(f"Unexpected SQL: {query}")
 
-    def fetchall(self):
-        return self.memberships
+    def fetchone(self):
+        return self.memberships[0] if self.memberships else None
 
     def transaction(self):
         return FakeTransaction()
@@ -122,13 +122,13 @@ def test_jwks_outage_fails_closed_as_service_unavailable():
 
 
 def test_database_membership_overrides_forged_jwt_role_and_facility():
-    app, connection = make_app([(USER_ID, FACILITY_ID, "clinician", "Synthetic Facility A")])
+    app, connection = make_app([(USER_ID, FACILITY_ID, ["clinician"], "Synthetic Facility A")])
     with TestClient(app) as client:
         response = request_me(client)
     assert response.status_code == 200
     assert response.json()["user_id"] == str(USER_ID)
     assert response.json()["facility_id"] == str(FACILITY_ID)
-    assert response.json()["role"] == "clinician"
+    assert response.json()["roles"] == ["clinician"]
     assert connection.local_context == (str(USER_ID), str(FACILITY_ID))
 
 
