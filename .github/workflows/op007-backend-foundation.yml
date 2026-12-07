@@ -4,6 +4,7 @@ on:
     paths:
       - "backend/**"
       - "database/migrations/**"
+      - "backend/**"
       - "docs/ADR-AFYRA-OP007-001.md"
       - ".github/workflows/op007-backend-foundation.yml"
   push:
@@ -42,6 +43,8 @@ jobs:
         run: pip install -r backend/requirements.txt
       - name: Apply OP-007 schema to disposable PostgreSQL 16
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/001_op007_core.sql
+      - name: Apply trusted identity resolver migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/002_op007_identity_context.sql
       - name: Run backend foundation tests
         working-directory: backend
         run: pytest -q
