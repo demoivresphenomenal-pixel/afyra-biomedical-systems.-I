@@ -8,7 +8,7 @@ on:
       - "docs/ADR-AFYRA-OP007-001.md"
       - ".github/workflows/op007-backend-foundation.yml"
   push:
-    branches: [feature/op007-backend-foundation-01]
+    branches: ['feature/op007-backend-foundation-*']
 jobs:
   backend-and-postgres:
     runs-on: ubuntu-latest
